@@ -1,0 +1,334 @@
+
+How to create X packages
+**************************
+
+We have already learned how to create and reuse X modules in the previous tutorial `How to create X modules <Create_X_modules>`_.
+In this tutorial, we will learn how to share modules in the form of an X package, enabling reuse and distribution of your X code across multiple projects.
+
+**X package** is a unit of the X build system.
+
+It has a unique name and contains modules (which may be X regular modules, actor modules, or a combination of both),
+integrations with components implemented in C++ X extensions, and dependency information.
+Packages are designed for reuse and are stored in a repository for subsequent downloading and inclusion in X programs.
+
+For the purposes of this tutorial, we will use the X module file **FactorialUtils.X**, which we created in the previous tutorial `How to create X modules <Create_X_modules>`_.
+
+By the end of this tutorial, you will learn how to create an X package containing the **FactorialUtils.X** module file and reuse it in any X program.
+
+.. _Create_X_package_Prerequisite:
+
+Prerequisite
+============
+
+For this part of tutorial you will need to have a Git repository set up to store your X packages. See `Package repository <X_build_system_Package_Package_repository>`_ section.
+
+.. _Create_X_package_Package_structure:
+
+Package structure
+=================
+
+Each X package is stored in a separate directory in your package repository root.
+For the purposes of this tutorial, we will use a Git repository and call our X package repository **MyXPackages**.
+
+Inside the **Hive** directory of your Reactor container, go to the root of your local **MyXPackages** directory, create **FactorialUtils** folder and enter it.
+
+.. code-block:: bash
+
+    hive_docker@…:~$ mkdir FactorialUtils
+    hive_docker@…:~$ cd FactorialUtils
+
+In this folder, create the following files:
+
+.. code-block:: bash
+
+    hive_docker@…:~/FactorialUtils$ touch package.toml FactorialUtils.X
+
+.. note::
+
+    The same Git repository may contain several PRL packages, each in its own directory. See more in `Package repository <X_build_system_Package_Package_repository>`_ section.
+
+.. _Create_X_package_Package_manifest_file:
+
+Package manifest file
+=====================
+
+The package manifest file is a file that contains all the necessary data for successful compilation of the package.
+The package manifest file has a fixed name and extension — **package.toml**. See more in `Package manifest file (package.toml) <X_build_system_Package_Package_toml>`_ section.
+
+.. important::
+
+    The top-level folder of an X package must contain a **package.toml** file. Without it, the build system cannot detect and compile the package.
+
+Open **package.toml** file and add the following data:
+
+.. code-block:: toml
+
+    name = "MyXPackages.FactorialUtils"
+    repo = "/home/hive_docker/Hive/MyXPackages"
+
+    [deps]
+    "CaseStudio.Core" = "0.0.3"
+
+**Explanation:**
+
+.. code-block:: toml
+
+    name = "MyXPackages.FactorialUtils"
+
+- The field ``name`` specifies the unique name of this package. The unique name of the package should be specified in double quotation marks.
+
+    **Note that:** the name of the package may not coincide with the name of the folder in which your X package files are stored.
+
+.. code-block:: toml
+
+    repo = "/home/hive_docker/Hive/MyXPackages"
+
+- The field ``repo`` allows to specify an address for a repository where PRL packages are stored. The address should be specified in double quotation marks.
+- For the purposes of this tutorial, we are going to use a local repository, without uploading its content to the server. That's why we specify the full local path to our MyXPackages directory that we copied at the `Prerequisite <Create_X_package_Prerequisite>`_ step.
+
+.. code-block:: toml
+
+    [deps]
+
+- ``[deps]`` section of the **package.toml** specifies the packages our package depends on. List each dependency on its own line under ``[deps]``.
+
+.. code-block:: toml
+
+    "CaseStudio.Core" = "0.0.3"
+
+- ``CaseStudio.Core`` — the name of the dependency package is specified in double quotation marks.
+
+    The ``Core`` module contains the ``Std`` library, required for our package.
+
+- ``0.0.3`` — the version of the dependency package is specified in double quotation marks as well.
+- The amount of dependencies may differ depending on the nature of the X package that you want to create.
+
+.. _Create_X_package_Create_regular_module:
+
+FactorialUtils module
+=====================
+
+Open **FactorialUtils.X** module file and add the following code:
+
+.. code-block:: X
+
+    module FactorialUtils;  // The module will be described in tutorial as a regular module.
+
+    type CalculationResult = enum
+    {
+        MaxNumberError(str),
+        Result(int)
+    };
+
+    def factorial(num: int): CalculationResult  // A function to import into 'MyActor' actor.
+    {
+        var result = 1;
+
+        if (num > 10)
+            return CalculationResult.MaxNumberError("Maximum accepted exceeded. Maximum accepted number is 10.");
+
+        while (num > 1)
+        {
+            result = result * num;
+            num = num -1;
+        }
+
+        return CalculationResult.Result(result);
+    }
+
+**Explanation:**
+
+See the code explanation for this module in `How to create X modules <Create_X_modules>`_ tutorial.
+
+Make a commit
+=============
+
+Now you need to stage your package files and make a commit, following standard Git practice.
+
+
+.. code-block:: bash
+
+    git add .
+    git commit -m "<Name of your commit>"
+
+.. important::
+
+    **Note that:** you must make a commit after making any changes to your X package — whether you created a file from scratch or simply modified existing code.
+
+.. _Create_X_package_Modify_sources_toml:
+
+Modify sources.toml
+===================
+
+The ``sources.toml`` file specifies where to pull source code from for each external X module. See more info on the ``sources.toml`` file in the `sources.toml <X_build_system_Utilities_sources_toml>`_ section.
+
+You need to append the ``sources.toml`` file with the info on where the source code for your X package resides as described in `Modifying sources.toml <`Modifying sources.toml <X_build_system_Utilities_Xbuild_Modifying_sources_toml>`_ section.
+
+To append the ``sources.toml`` file:
+
+- Open the ``sources.toml`` file in any command-line editor (for example, *vim* or *nano*):
+
+    .. code-block:: bash
+
+        vim ~/Hive/out.debug/etc/X/sources.toml
+
+
+- Append the information about your package to the end of the existing list of packages:
+
+    .. code-block:: toml
+
+        [sources."MyXPackages.FactorialUtils"]
+        repo = "/home/hive_docker/Hive/MyXPackages"
+        subdir = "FactorialUtils"
+        dev_ref = "master"
+
+- Save all the modifications made in ``sources.toml``.
+
+See the explanation of appended info in `Modifying sources.toml <X_build_system_Utilities_Xbuild_Modifying_sources_toml>`_ section.
+
+Congratulations — you've created an X package that can now be reused in any X program!
+
+Now proceed to the next section: `Run a program with your X package <Create_X_package_Run_an_X_program_with_your_package>`_
+
+.. _Create_X_package_Run_an_X_program_with_your_package:
+
+Run an X program with your package
+====================================
+
+In this section, you will run an X program that uses the package you created earlier.
+
+Project structure
+-----------------
+
+We will work inside a directory named **FactorialApp**, which contains the following files:
+
+- :file:`application.toml`
+- :file:`FactorialCalculator.X`
+- :file:`Main.X`
+
+Create the project directory and files
+--------------------------------------
+
+Navigate to the **Hive** directory of your **Reactor** container, create a project directory along with the required files:
+
+.. code-block:: bash
+
+    hive_docker@…:~$ ~/Hive$ mkdir FactorialApp
+    hive_docker@…:~$ ~/Hive$ cd FactorialApp
+    hive_docker@…:~/Hive/FactorialApp$ touch application.toml FactorialCalculator.X Main.X
+
+.. _Create_X_package_Define_application_toml:
+
+Define application.toml
+-----------------------
+
+First, create the manifest file ``application.toml``. For more details, see the section on `manifest file <Create_the_simplest_Reactor_program>`_.:
+
+.. code-block:: X
+
+    name = "FactorialApp"           // A descriptive name for our app.
+
+    [deps]
+    "CaseStudio.Core"    = "0.0.3"  // 'CaseStudio.Core' dependency will allow to import required modules.
+                                    // Specify the latest version. Currently, it's "0.0.3".
+    "CaseStudio.Testing" = "0.0.8"  // 'CaseStudio.Testing' dependency will allows to import 'Testing' module for printing output to console.
+                                    // Specify the latest version. Currently, it's "0.0.8".
+
+.. _Create_an_X_package_actor_module_FactorialCalculator:
+
+Define the FactorialCalculator actor module
+-------------------------------------------
+
+Now it's time to create the first actor module of the program — the ``FactorialCalculator`` module. See more on `actor modules <Language_Actor_Actor_module>`_.
+
+This module serves as a blueprint for the ``FactorialCalculator`` actor (see `Actor <Language_Actor>`_).
+Once the ``FactorialCalculator`` actor is created on the basis of the actor module,
+it imports the ``FactorialCalculator`` module from the X package we have created earlier.
+This gives the ``FactorialCalculator`` actor access to the ``factorial()`` function and the ``CalculationResult type``.
+
+Open the **FactorialCalculator.X** module file and add the following code:
+
+.. code-block:: X
+
+    actor FactorialCalculator;
+
+    import FactorialUtils;                      // This imports the 'FactorialUtils' regular module.
+
+    message Request contains int;               // Message Request contains argument for the 'factorial()' function,
+    message Result contains CalculationResult;  // message Result returns the result of calculation to the 'sender' after 'factorial()' function is executed.
+
+    on Request(sender, data)
+    {
+        var factorial_value = factorial(data);
+        send Result (factorial_value) >> sender;
+    }
+
+.. _Create_an_X_package_actor_module_Main:
+
+Define the Main actor module
+----------------------------
+
+Finally, we need to define one last actor module — the ``Main`` actor module.
+
+This module serves as the entry point for our entire program.
+It creates an actor based on the ``FactorialCalculator`` actor module, sends it numbers to calculate factorials, receives either the resulting value as an ``int``
+or an explanation of the failure as a ``str``, and prints the final result to the console.
+
+Open **Main.X** module file and add the following code:
+
+.. code-block:: X
+
+    actor Main @static;
+
+    import Testing;
+    import FactorialCalculator;
+
+    on create(sender, data: int)
+    {
+        var my_actor = create FactorialCalculator();
+        var number: array[int] = [ 0, 10, 11 ];             // Simulating different user inputs.
+
+        for (i in number)
+        {
+            send Request (i) >> my_actor;                   // Message type is imported from 'FactorialCalculator' actor module.
+            var factorial_result = wait Result;             // Message type is imported from 'FactorialCalculator' actor module.
+            Testing.message(f"{factorial_result.data}");
+        }
+
+        Testing.complete();
+    }
+
+
+Build and run FactorialApp program
+----------------------------------
+
+.. important::
+
+    If you have modified your X package files — even in the slightest way — since the last commit, it is essential to commit those changes before building and running your X program.
+    This ensures the build system uses the latest version of your package during the build process.
+
+Navigate to the **FactorialApp** directory, run:
+
+.. code-block:: bash
+
+    hive_docker@…:~/Hive/FactorialApp$ X-build
+
+Once the program is successfully build, run:
+
+.. code-block:: bash
+
+    hive_docker@…:~/Hive/FactorialApp$ X-run output/backend
+
+You should see output:
+
+.. code-block:: bash
+
+    {"message":"Result(1)","type":"Info"}
+    {"message":"Result(3628800)","type":"Info"}
+    {"message":"MaxNumberError(\"Maximum accepted exceeded. Maximum accepted number is 10.\")","type":"Info"}
+    {"type":"Complete"}
+
+**Congratulations!**
+
+You've just learned how to create your own X package. More than that, you now know how to import your package into a program and reuse it effectively.
+Your code is now more modular and efficient, and everything works smoothly together in the program you've built.
