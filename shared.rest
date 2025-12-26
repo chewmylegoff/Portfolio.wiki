@@ -1,0 +1,266 @@
+
+
+Language: shared
+================
+
+The type ``shared`` is a reference type in X.
+
+It enables sharing the values across different entities by referencing memory locations rather than copying them.
+When one entity changes the value, the change is reflected in all entities that reference it.
+
+Syntax
+------
+
+The following syntax **declares a type** extended with ``shared`` functionality:
+
+.. raw:: html
+
+   <div class="syntax-formula">
+      <b>shared</b>[<span class='sf-var'>T</span>]
+   </div>
+
+**where**
+
+- **shared** is a reserved `keyword <Language_Keywords>`_
+- :kbd:`T` is a type parameter that represents any type that is extended with ``shared`` type functionality
+
+
+The following syntax **creates a value** of the ``shared`` type:
+
+.. raw:: html
+
+   <div class="syntax-formula">
+      <b>shared</b>(<span class='sf-var'>rvalue</span>)
+   </div>
+
+**where**:
+
+- the :kbd:`rvalue` is an expression on the basis of which a new shared value is created (see `rvalue <Language_lvalue_and_rvalue>`_);
+- and the ``shared``\(:kbd:`rvalue`) is a built-in constructor that accepts the :kbd:`rvalue` and returns a new shared value containing a copy of the specified :kbd:`rvalue`.
+
+**Example:**
+
+   The following example demonstrates declaring ``shared`` values with and without explicit type parameters.
+
+   .. code-block:: X
+
+      actor Main @static;
+
+      import Testing;
+
+      var a: shared[int] = shared(10);    // OK: a new variable 'a' is declared that refers to the shared value of 10.
+                                          // Type parameter is 'int', specified as an 'rvalue' (10).
+      var b = shared(20);                 // OK: a new variable 'b' is declared without specifying the shareable type explicitly.
+                                          // 'b' refers to the shared value of 20.
+      var c = shared(15+15);              // OK: a new variable 'c' refers to the shared value of 30.
+                                          // Type parameter is 'int', specified as an 'rvalue' (15+15).
+
+      on create(sender, data: {})
+      {
+         Testing.message(f"{a}, {b}, {c}");
+      }
+
+**Console output:**
+
+   .. code-block:: X
+
+      "10, 20, 30"
+
+
+The ``*`` operator extracts or, when used as an `lvalue <Language_lvalue_and_rvalue>`_, modifies the underlying value.
+See `Operations <Language_shared_Operations>`_ section for more details.
+
+A value of ``shared`` type can enclose another value of ``shared`` type. In this case, the enclosing ``shared`` value is equal to the enclosed ``shared`` value.
+
+**Example:**
+
+   The following example shows how ``shared`` values can be nested and how the innermost value is accessed.
+
+   .. code-block:: X
+
+      actor Main @static;
+
+      import Testing;
+
+      on create(sender, data: {})
+      {
+         var a = shared(10);
+         var b = shared(a);                                  // Shared value 'a' is enclosed by shared value 'b'. The value of 'b' is 10.
+         var c: shared[shared[int]] = shared(shared(20));    // Shared value 'c' encloses another shared value. The value of 'c' is 20.
+         Testing.message(f"a = {a}, b = {b}, c = {c}");
+      }
+
+**Console output:**
+
+   .. code-block:: X
+
+      "a = 10, b = 10, c = 20"
+
+.. _Language_shared_nil_value:
+
+nil as a value of shared type
+-----------------------------
+
+``shared`` may potentially take ``nil`` as a value (see ``nil`` as a value in `optional <Language_optional>`_) under the following conditions:
+
+- ``shared`` must specify the `optional <Language_optional>`_ type as `type parameter <Language_shared>`_, for which ``nil`` is a valid value, or
+- ``nil`` should be explicitly cast to ``optional``.
+
+A direct attempt to extend ``nil`` value with the functionality of ``shared`` results in an `Unexpected Type <Compiler_Error_Index_Unexpected_Type>`_ compilation error.
+
+An attempt to cast ``nil`` to any type implicitly (e.g., during variable declaration)
+results in a compilation `Type Cast Error <Compiler_Error_Index_Type_Cast_Error>`_.
+
+**Example:**
+
+   .. code-block:: X
+
+      var a: shared[int] = shared(10);                 // OK: 'int' is a valid value for 'shared'.
+      var b = shared(nil);                             // Compilation error: Unexpected Type.
+      var c: shared[int] = shared(nil);                // Compilation error: Type Cast Error. Implicit cast is forbidden.
+      var d = shared(nil as optional[int]);            // OK: 'nil' is treated as a value of optional[int] type.
+      var e: shared[optional[int]] = shared(nil);      // OK: 'shared' has a type parameter 'optional[int]',
+                                                       // 'nil' is treated as a value of optional[int] type.
+
+.. _Language_shared_Operations:
+
+Operations
+----------
+
+Following operations are allowed for ``shared``:
+
+- extraction or modification of the stored value;
+- comparison using ``==``, ``!=`` operators.
+
+.. _Language_shared_Operations_Extraction:
+
+Extraction of a stored value
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+**Extraction** of ``shared`` value is the process of retrieving the value that is stored within an instance of ``shared`` type.
+
+The ``*`` operator extracts a stored value from ``shared``.
+In this case, operator ``*`` and operand are used in the right side of `assignment <Language_Assignment>`_ (i.e., it's an `rvalue <Language_lvalue_and_rvalue>`_ expression).
+
+**Example:**
+
+   .. code-block:: X
+
+      actor Main @static;
+
+      import Testing;
+
+      var a = shared(10);
+
+      on create(sender, data: {})
+      {
+         var extracted_a = *a;           // The value of 'a' is extracted and assigned to the 'extracted_a' variable.
+         Testing.message(f"{extracted_a}");
+      }
+
+**Console output:**
+
+   .. code-block:: X
+
+      "10"
+
+.. _Language_shared_Operations_Change:
+
+Modification of a stored value
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+**Modification** of ``shared`` value is the process of altering the value that is stored within an instance of ``shared`` type.
+
+The ``*`` operator allows modifying the stored ``shared`` value.
+In this case,  operator ``*`` and operand are used in the left side of `assignment <Language_Assignment>`_ (i.e., it's a `lvalue <Language_lvalue_and_rvalue>`_ expression).
+
+**Example:**
+
+   .. code-block:: X
+
+      actor Main @static;
+
+      import Testing;
+
+      on create(sender, data: {})
+      {
+         var a = shared(20);
+         *a = 25;                // The value of 'a' is changed to 25.
+         Testing.message(f"{a}");
+      }
+
+**Console output:**
+
+   .. code-block:: X
+
+      "25"
+
+When assigning a new value, if the type of the new value is different from the value type previously assigned to this ``shared`` value,
+compilation results in a `Type Cast Error <Compiler_Error_Index_Type_Cast_Error>`_.
+
+**Example:**
+
+   .. code-block:: X
+
+      actor Main @static;
+
+      on create(sender, data: {})
+      {
+         var c = shared(10);     // The type of assigned value is 'int'.
+
+         *c = "str";             // Compilation error: Type Cast Error. Change of type is forbidden while changing the value of 'shared'.
+      }
+
+.. _Language_shared_Operations_Equality:
+
+Equality of shared values
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+`Comparison operators <Language_Comparison_Operators>`_ ``==`` and ``!=`` compare ``shared`` values by reference (i.e., memory location):
+
+- Equality (``==``): ``a == b`` is ``true`` when both ``a`` and ``b`` reference the same memory location.
+
+- Inequality (``!=``):  ``a != b`` is ``true`` when ``a`` and ``b`` reference different memory locations; otherwise, it is ``false``.
+
+It is important to note that even if the numerical representation of different shared values may be the same, the equality comparison may result in ``false``.
+This is because the operators ``==`` and ``!=`` compare shared values based on whether they reference **the same memory location**, and not the actual values, stored at those locations.
+
+**Example:**
+
+    .. code-block:: X
+
+      actor Main @static;
+
+      import Testing;
+
+      on create(sender, data: {})
+      {
+         var a = shared(10);
+         var b = shared(10);
+         Testing.message(f"{a == b}");    // False: 'a' and 'c' reference different memory locations.
+
+         b = shared(*a);                  // 'b' is assigned with a copy of value, extracted from 'a'. Memory locations are different.
+         Testing.message(f"{a == b}");    // False: although values of both 'a' and 'b' are equal (i.e., 10),
+                                          // 'a' and 'b' refer to different values.
+
+         *a = 15;                         // 'a' is assigned with a new value, the value of 'b' hasn't changed.
+         Testing.message(f"The value of 'a' is {a}. The value of 'b' is {b}.");
+
+         *b = *a;                         // 'b' is assigned with the value of 'a'. Memory locations are different.
+         Testing.message(f"{a == b}");    // False: although values of both 'a' and 'b' are equal (i.e., 15),
+                                          // 'a' and 'b' refer to different values.
+
+         b = a;                           // 'b' now refers to the same shared value as 'a'.
+                                          // Both 'a' and 'b' reference the same memory location.
+         Testing.message(f"{a == b}");    // True: 'a' and 'b' refer to the same shared value at the same memory location.
+      }
+
+**Console output:**
+
+   .. code-block:: X
+
+      "false"
+      "false"
+      "The value of 'a' is 15. The value of 'b' is 10."
+      "false"
+      "true"
