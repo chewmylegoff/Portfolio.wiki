@@ -1,0 +1,811 @@
+
+Language: shell
+===============
+
+The **shell** facility is a language-level tool in X that enables communication with external systems (e.g., databases, web services, files — see the list of `supported X integrations <Language_Annotations>`_).
+
+The shell block ensures that communication with the external world does not violate the Reactor system's core guarantee of `determinism <X_intro>`_;
+this means that the `state <Language_Actor_state>`_ of an `actor <Language_Actor>`_ **is determined** by the combination of the actor's initial state
+and all the `messages <Language_message>`_ that the actor received during its `lifetime <Language_Actor_Actor_lifecycle>`_.
+
+All communication with external systems is carried out by a shell block within a **shell context**.
+The **shell context**  is a managed execution environment established automatically when a shell block is launched.
+
+The *shell context* acts as a dedicated execution scope (similar to a `call stack frame <https://en.wikipedia.org/wiki/Call_stack>`__) that:
+
+#. Upon start, `captures the values of external variables <Language_Shell_External_variable_capture>`_.
+
+#. During execution:
+
+  - Offers mechanisms that uphold the Reactor system's general requirement for determinism during interactions with external systems. It's the duty of the shell block's implementation to ensure this requirement is met.
+
+  - Ensures that `ACID <https://en.wikipedia.org/wiki/ACID>`__ guarantees are preserved at or above the level provided by the external systems.
+
+Although the role of a shell block is similar to that of `transaction in a database <https://en.wikipedia.org/wiki/Database_transaction>`___,
+the shell block should not be mistaken for a transaction. Read more on `shell block vs transactions <Language_Shell_execution_Shell_block_vs_transactions>`_
+and `ACID <Language_Shell_execution_ACID>`_.
+
+.. _Language_Shell_Shell_block:
+
+Shell block
+-----------
+
+A shell block is a `statement expression <Language_Statement_expression>`_,
+which means that it can act as a statement or as an expression in different contexts
+(see `shell block with/without result-type <Language_Shell_Shell_result_no_result>`_).
+
+Shell block is used to group several operations as one atomic operation.
+
+Shell block executes asynchronously: it starts independently, and the `actor <Language_Actor>`_ continues with the remaining code without waiting for the shell execution result.
+
+.. _Language_Shell_Syntax:
+
+Syntax
+------
+
+    .. raw:: html
+
+        <div class="syntax-formula">
+            <b>shell</b>
+            <b>:</b>
+            <span class="sf-green">[</span><span class="sf-var">result-type</span><span class="sf-green">]</span>
+            <span class="sf-optional">optional</span>
+            {
+            <span class="sf-var">statement1</span>; <span class="sf-var">... statementN</span>;
+            };
+        </div>
+
+- **shell** — a reserved `keyword <Language_Keywords>`_ to introduce a shell block
+- :kbd:`result-type` — a non-mandatory parameter that specifies the return type of a shell block
+
+- :kbd:`statement1; ... statementN;` — a sequence of `statements <Language_Statements>`_ executed within the shell block
+
+The result of a shell block execution is the object ``task[T]`` (see `task <Language_task>`_), where ``T`` is the :kbd:`result-type` declared by the shell block (see examples in the `Shell block definition rules <Language_Shell_Shell_block_definition_rules>`_).
+
+.. _Language_Shell_Shell_result_no_result:
+
+Shell block with/without result-type
+------------------------------------
+
+A shell block may or may not specify a `result type <Language_Shell_Syntax>`_.
+
+When a shell block does not specify a result type, it is expected to return a `void <Language_Types_Special_types_Void>`_ type. In this instance, the ``task[T]`` (refer to `task <Language_task>`_) object has ``T`` of type `void <Language_Types_Special_types_Void>`_. This variant of shell block is typically deployed as a `statement <Language_Statements>`_.
+
+    - Note that if a `yield statement <Language_yield>`_ is used in a shell block that does not specify a result type, it **must** be used without a `yielded value <Language_yield>`_. Otherwise, it results in a `Value Not Expected <Compiler_Error_Index_Value_Not_Expected>`_ error. For more information, refer to `yield statement <Language_yield>`_.
+
+Alternatively, a shell block may specify a `result type <Language_Shell_Syntax>`_, which is commonly used when the block is intended to return a value. Here, in the ``task[T]`` (refer to `task <Language_task>`_) object, ``T`` matches the `result-type <Language_Shell_Syntax>`_ declared by the shell block. For a shell block of this type with a return value, it should include at least one `yield statement <Language_yield>`_ with a yielded value.
+
+    - If a shell block specifies a **result type** but includes a `yield statement <Language_yield>`_ **without** a yielded value, this leads to a `Value Expected <Compiler_Error_Index_Value_Expected>`_ error. Refer to `yield statement <Language_yield>`_ for more information.
+
+    - If a shell block **with a result type** does **not** include a `yield statement <Language_yield>`_, this results in a `No Return <Compiler_Error_Index_No_Return_Error>`_ error. For additional details, refer to `yield statement <Language_yield>`_.
+
+Refer to the section `Shell block definition rules <Language_Shell_Shell_block_definition_rules>`_ for examples.
+
+.. _Language_Shell_Shell_block_definition_rules:
+
+Shell block definition rules
+----------------------------
+
+A shell block is allowed to be defined In
+
+- `message handlers <Language_Message_handler>`_
+- `actor constructors <Language_Actor_constructor>`_
+- `roles <Language_role>`_
+- `forks <Language_fork>`_.
+
+Below is the shell block without result type defined within an actor constructor.
+
+**Example:**
+
+    .. code-block:: X
+
+        actor ShellResult @static;
+        import Testing;
+
+        on create (sender, data: {})
+        {
+            var shell_with_no_result = shell
+            {
+                Testing.message(f"Shell with no result: successfully executed");    // No 'yield', no expression — OK, no CTE.
+                //yield;        // Add 'yield' without expression — no CTE.
+                //yield data;   // Add 'yield' with expression — Value Not Expected CTE
+            };
+            Testing.complete();
+        }
+
+Given that a shell block executes asynchronously, there is no assurance regarding when it will start or complete execution (refer to the console output below for an illustration).
+
+**Console output:**
+
+    .. code-block:: bash
+
+        {"type":"Complete"}
+        {"message":"Shell with no result: successfully executed","type":"Info"}
+
+Below is the shell block with result-type defined in an actor constructor.
+
+**Example:**
+
+    .. code-block:: X
+
+        actor ShellResult @static;
+        import Testing;
+
+        on create (sender, data: {})
+        {
+            var shell_with_result = wait shell: str
+            {
+                var result: str = "Shell with result: successfully executed";
+                yield result;    // OK: 'yield' with expression. No CTE.
+                                 // Remove 'result' to showcase 'Value expected' CTE.
+                                 // Remove 'yield' to showcase 'No Return' CTE.
+            };
+            Testing.message(f"{shell_with_result}");
+        }
+
+As in the example above, there is no assurance regarding when the shell block will start or complete execution.
+The shell was launched and created a `task <Language_task>`_ that is pending (refer to the console output below for an illustration).
+
+**Console output:**
+
+    .. code-block:: bash
+
+        {"message":"Pending","type":"Info"}
+        {"type":"Complete"}
+
+The way to make sure that shell block executes before any entity in which shell block is defined is to actively `wait <Language_wait>`_ for it.
+
+**Example:**
+
+    .. code-block:: X
+
+        actor ShellResult @static;
+        import Testing;
+
+        on create (sender, data: {})
+        {
+            var shell_with_result = shell: str
+            {
+                var result: str = "Shell with result: successfully executed";
+                yield result;    // OK: 'yield' with expression. No CTE.
+                                 // Remove 'result' to showcase 'Value expected' CTE.
+                                 // Remove 'yield' to showcase 'No Return' CTE.
+            };
+            var shell_var = wait shell_with_result;    // 'wait' statement is used to wait for a shell block result in a synchronous manner.
+            Testing.message(f"{shell_var}");
+        }
+
+**Console output:**
+
+    .. code-block:: bash
+
+        {"message":"Shell with result: successfully executed","type":"Info"}
+        {"type":"Complete"}
+
+.. _Language_Shell_Shell_block_definition_in_functions:
+
+Shell block definition in functions
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A shell block can only be defined within a function if shell definition is preceded with a `wait <Language_wait>`_ statement.
+This arrangement is necessary for the synchronous capture of the shell block's execution result by the ``wait`` statement.
+Defining a shell block in a function without a ``wait`` statement leads to a compile-time `Internal Error <Compiler_Error_Index_Internal_Error>`_.
+
+**Example:**
+
+    .. code-block:: X
+
+        actor ShellResult @static;
+        import Testing;
+
+        def shell_no_result(data: str)    // Showcase shell with no result type with/without 'yield'.
+        {
+            wait shell                    // 'wait' statement is used to obtain the result of shell block in synchronous manner.
+            {
+                Testing.message(f"{data}");    // No 'yield', no expression — OK, no CTE.
+                // yield;                      // Add 'yield' without expression — no CTE.
+                // yield data;                 // Add 'yield' with expression — Value Not Expected CTE
+            };
+        }
+
+        def shell_with_result(data: str)   // Showcase shell with result type with/without 'yield'.
+        {
+            var shell_var = wait shell: str    // 'wait' statement is used to obtain the result of shell block in synchronous manner.
+            {
+                yield data;    // OK. No CTE.
+                // yield;      // 'yield' without expression — Value Expected CTE.
+                               // No 'yield', no expression — No Return CTE.
+            };
+            Testing.message(f"{shell_var}");
+        }
+
+        on create (sender, data: {})
+        {
+            shell_no_result("Shell with no result in a function: successfully executed.");
+            shell_with_result("Shell with result in a function: successfully executed.");
+            Testing.complete();
+        }
+
+**Console output:**
+
+    .. code-block:: bash
+
+        {"message":"Shell no result in a function with: successfully executed.","type":"Info"}
+        {"message":"Shell with result in a function with: successfully executed.","type":"Info"}
+        {"type":"Complete"}
+
+.. _Language_Shell_Shell_block_statements_restriction:
+
+Shell block statements restriction
+----------------------------------
+
+Certain operations are prohibited in a shell block to maintain `isolation <Language_Shell_execution_ACID_Isolation>`_ and prevent unintended side effects.
+
+Specifically, it is not allowed to:
+
+- `communicate <Language_Message_communication>`_ with other `actors <Language_Actor>`_ (including the communication of an actor with itself by using `self <Language_ActorRef_self_as_ActorRef_value>`_),
+- `create <Language_create>`_ new actors,
+- `destroy <Language_terminate>`_ the current actor,
+- use the `return <Language_return>`_ statement within a shell to exit the enclosing function (see examples below).
+
+Thus, the following statements trigger compilation errors when used inside a shell block:
+
+- `send <Language_send>`_
+- `wait <Language_wait>`_
+- `create <Language_create>`_
+- `terminate <Language_terminate>`_
+
+These restrictions are in place to prevent communication with external entities during shell execution.
+
+Using these statements directly in a shell block results in the `Wrong Scope <Compiler_Error_Index_Wrong_Scope>`_ compilation error.
+
+**Example:**
+
+    .. code-block:: X
+
+        actor ShellRestrictedStatements @static;
+
+        import Testing;
+        import NewActor;
+
+        on create(sender, data: {})
+        {
+            var shell_create = wait shell
+            {
+                var new_actor = create NewActor();    // Wrong Scope CTE: 'create' statement is forbidden inside a shell block.
+                discard new_actor;
+            };
+
+Using ``send``, ``wait``, ``create``, ``terminate`` indirectly in a `function called <Language_Function_call>`_ from
+the shell block leads to a `panic <Runtime_Panic>`_ (i.e., application crash).
+
+**Example:**
+
+    .. code-block:: X
+
+        import Testing;
+        import NewActor;
+
+        on create(sender, data: {})
+        {
+            shell_restricted("Run.");      // Function 'shell_restricted' is called.
+        }
+
+        def shell_restricted(data: str)
+        {
+            wait shell                     // Shell block is defined in the the function.
+            {
+                create_new_actor(data);    // Function 'create_new_actor' is called from within a shell context.
+            };
+        }
+
+        def create_new_actor(data: str)
+        {
+            discard data;
+            var new_actor = create NewActor();    // Panic: 'create' statement is called implicitly from within shell block.
+            Testing.message(f"{new_actor}");
+        }
+
+Attempting to use `return <Language_return>`_ inside a shell block to exit the enclosing function results in a `Wrong Scope <Compiler_Error_Index_Wrong_Scope>`_ compilation error.
+Instead, the `yield <Language_yield>`_ statement should be used to exit the shell block first, and then — the ``return`` statement to exit the function.
+
+**Example:**
+
+    .. code-block:: X
+
+        def process_data (data: str): str
+        {
+            while (data == "Data sent" )
+            {
+                var shell_var: str = wait shell: str
+                {
+                    var process_data: str = "Data processed";
+                    yield process_data;                         // OK: shell block yields a value.
+                };                                              // Using 'return' instead of 'yield' results in Wrong Scope compilation error.
+                return shell_var;
+            }
+            return "No data received";
+        }
+
+.. _Language_Shell_Non-trivial_cases:
+
+Non-trivial cases
+-----------------
+
+.. note::
+
+    In the following case, function with a prohibited statement is called from a shell
+    but the condition **does not allow** for a prohibited statement to be executed.
+
+This code compiles successfully, i.e., compilation success doesn't depend on condition being ``true`` or ``false``.
+
+**Example 1:**
+
+    .. code-block:: X
+
+        actor ShellRestrictedStatements @static;
+
+        import Testing;
+
+        on create(sender, data: {})
+        {
+            nested_restricted_statement(false);    // The 'nested_restricted_statement()' function is called, 'data == false'.
+        }
+
+        def nested_restricted_statement(data: bool)
+        {
+            wait shell                             // The shell block starts.
+            {
+                create_actor_in_shell(data);       // Function is called from within the shell context.
+            };
+        }
+
+        def create_actor_in_shell(data: bool)
+        {
+            if (data == true)                                // Condition does not allow for a 'create' statement to be executed when 'data == false'.
+                var create_new_actor = create NewActor();
+            else
+                Testing.message(f"No panic");                // The 'else' branch compiles successfully. No panic.
+        }
+
+**Console output:**
+
+    .. code-block:: X
+
+        "No panic."
+
+.. note::
+
+    In the following case, the shell calls the function
+    with a prohibited statement **and** the condition **allows** for a prohibited statement to be executed.
+
+The code below compiles successfully, but an attempt to run this code will result in a `panic <Runtime_Panic>`_ (application crash), i.e., runtime depends on condition being ``false``.
+
+**Example 2:**
+
+    .. code-block:: X
+
+        actor ShellRestrictedStatements @static;
+
+        import Testing;
+
+        on create(sender, data: {})
+        {
+            nested_restricted_statement(false);    // The 'nested_restricted_statement()' function is called, 'data == true'.
+        }
+
+        def nested_restricted_statement(data: bool)
+        {
+            wait shell                             // The shell block starts.
+            {
+                create_actor_in_shell(data);       // Function is called from within the shell context.
+            };
+        }
+
+        def create_actor_in_shell(data: bool)
+        {
+            if (data == true)                                // The condition allows for a 'create' statement to be executed when 'data == true'.
+                var create_new_actor = create NewActor();    // Panic: 'create' statement is executed indirectly inside a shell.
+            else
+                Testing.message(f"No panic");
+        }
+
+
+.. _Language_Shell_External_variable_capture:
+
+External variable capture
+-------------------------
+
+External variables are variables declared outside of a shell block.
+These variables can be accessed inside a shell block with **read-only** access.
+
+The types of external variables that can be captured by a shell block include:
+
+- `Actor variables <Language_Actor_state>`_
+- `Local variables <Language_Local_variable>`_ (declared **before** the shell block in the same module; otherwise, compilation results in error: `Undefined <Compiler_Error_Index_Undefined_Error>`_).
+- `Function argument variables <Language_Function>`_, as well as ``sender`` or/and ``data`` arguments of a `message handler <Language_Message_handler>`_,
+  that have an explicitly (i.e., directly) defined shell block.
+
+External variable values are captured before a shell block starts and copied into the shell block.
+
+Reading of external variables is allowed **only inside an explicit shell block** (i.e., reading the variable value **directly** inside a shell block).
+An attempt to read or write variable value **indirectly** (i.e., in a function called from a shell block)
+is disallowed and results in a `panic <Runtime_Panic>`_ (i.e., application crash).
+
+It is prohibited to update the values of external variables during the shell block execution.
+An attempt to assign a new value or modify the current value of external variables results in a `Read Only <Compiler_Error_Index_Read_Only_Error>`_ compilation error.
+
+**Examples:**
+
+    In the example below, an attempt to write to an actor variable inside shell block is made — `Read Only <Compiler_Error_Index_Read_Only_Error>`_ compilation error.
+
+    .. code-block:: X
+
+        actor ShellActorVar  @static;
+
+        import Testing;
+
+        var actor_var = 10;
+
+        def shell_actor_var(data: int): int
+        {
+            var x = wait shell: int
+            {
+                actor_var = actor_var + data;    // Read Only compilation error: read only access to an actor variable is allowed inside a shell block.
+                yield actor_var;
+            };
+            return x;
+        }
+
+        on create(sender, data: {})
+        {
+            Testing.message(f"{shell_actor_var(1)}");
+        }
+
+    In the example below, an actor variable and a function argument variable are accessed read-only.
+
+    .. code-block:: X
+
+        actor ShellActorVar @static;
+
+        import Testing;
+
+        var actor_var = 10;
+
+        def shell_actor_var(data: int): int
+        {
+            var x = wait shell: int
+            {
+                yield actor_var + data;        // OK: actor variable and function argument variable are accessed read-only.
+            };
+            return x;
+        }
+
+        on create(sender, data: {})
+        {
+            Testing.message(f"{shell_actor_var(1)}");
+        }
+
+
+    In the example below, an attempt to write to local variable is made — `Read Only <Compiler_Error_Index_Read_Only_Error>`_ compilation error.
+
+    .. code-block:: X
+
+        actor ShellActorVar @static;
+
+        import Testing;
+
+        def shell_local_var(data: int): int
+        {
+            var local_var = 10;
+
+            var x = wait shell: int
+            {
+                local_var = local_var + data;    // Read Only compilation error: read only access to a local variable is allowed inside shell block.
+                yield local_var;
+            };
+            return x;
+        }
+
+        on create(sender, data: {})
+        {
+            Testing.message(f"{shell_local_var(1)}");
+        }
+
+    In the example below, a local variable and a function argument variable are accessed read-only.
+
+    .. code-block:: X
+
+        actor ShellActorVar @static;
+
+        import Testing;
+
+        def shell_local_var(data: int): int
+        {
+            var local_var = 10;
+
+            var x = wait shell: int
+            {
+                yield local_var + data;    // OK: a local variable and a function argument variable are accessed read-only.
+            };
+            return x;
+        }
+
+        on create(sender, data: {})
+        {
+            Testing.message(f"{shell_local_var(1)}");
+        }
+
+
+    In the example below, an attempt to write to a function argument variable is made — `Read Only <Compiler_Error_Index_Read_Only_Error>`_ compilation error.
+
+    .. code-block:: X
+
+        actor ShellActorVar @static;
+
+        import Testing;
+
+        def shell_function_arg_var(data: int): int
+        {
+            var x = wait shell: int
+            {
+                data = data + 10;    // Read Only compilation error: read only access to a function argument variable is allowed inside a shell block.
+                yield data;
+            };
+            return x;
+        }
+
+        on create(sender, data: {})
+        {
+            Testing.message(f"Function parameter read: {shell_function_arg_var(1)}");
+        }
+
+    In the example below, a function ``read_act_var()`` is called from within the shell block and tries to read an actor variable — this
+    leads to a `panic <Runtime_Panic>`_ (application crash).
+
+    .. code-block:: X
+
+        actor ShellActorVar @static;
+
+        import Testing;
+
+        var actor_var = 10;
+
+        def shell_reading_indirectly(data: int): int
+        {
+            var x = wait shell: int
+            {
+                var y = read_act_var(data);    // Panic: an attempt to read an actor variable indirectly from a shell block is made.
+                yield y;
+            };
+            return x;
+        }
+
+        def read_act_var(data: int): int
+        {
+            return actor_var + data;
+        }
+
+        on create(sender, data: {})
+        {
+            Testing.message(f"{shell_reading_indirectly(10)}");
+        }
+
+
+.. _Language_Shell_Nested_shell_blocks:
+
+Nested shell blocks
+-------------------
+
+Shell blocks can be nested, meaning one shell block may be declared inside another.
+
+All the code inside an inner shell block is executed within a `shell context <Language_Shell>`_ of the outer shell block.
+As a result, **only one shell context** is created for the entire *shell tree* in the source code.
+In other words, a nested shell block does not create a new shell context; instead, it runs inside the existing shell context of the outermost shell.
+
+Values of external variables are captured only once — at the moment the outermost shell context is created.
+If a shell block is nested, those variables are not re-captured at each nesting level. Only the outermost shell block performs external variables capture.
+
+`Rollback, isolation <Language_Shell_execution_ACID>`_,
+and `side-effects <Language_Shell>`_ apply to the entire `call stack <https://en.wikipedia.org/wiki/Call_stack>`__, not just to the nested shell.
+
+It is impossible to create a separate rollback or isolated scope for an inner shell block — everything belongs to the outer `shell context <Language_Shell>`_.
+This behavior helps to avoid errors related to rollback and isolation, and ensures correct execution of `functions with [[shell]] attribute <Language_Shell_[[shell]]_function_attribute>`_,
+which must be called from within a shell block.
+
+**Example 1:**
+
+    .. code-block:: X
+
+        actor ShellNesting @static;
+
+        import Testing;
+
+        def explicit_shell_nesting(data: bool)
+        {
+            wait shell          // This is the outer shell.
+            {
+                wait shell      // The inner shell explicitly called from the outer shell block.
+                {
+                    Testing.message(f"The inner shell is explicitly called from the outer shell: {data}.");
+                };
+            };
+        }
+
+        on create(sender, data: {})
+        {
+            explicit_shell_nesting(true);
+        }
+
+**Console output:**
+
+    .. code-block:: X
+
+        "The inner shell is explicitly called from the outer shell: true."
+
+**Example 2:**
+
+    In the case of implicit nesting, the function containing a shell block is called from another shell block.
+
+    In the example below, the ``call_to_inner_shell()`` function defines a shell block,
+    but since it is called from within another shell block (a shell block, defined in the ``implicit_shell_nesting()`` function),
+    the inner shell block behaves as `no-op <https://en.wikipedia.org/wiki/NOP_(code)>`__.
+    Only the outer shell block, i.e., the shell that is up the `call stack <https://en.wikipedia.org/wiki/Call_stack>`__, creates a shell execution environment.
+
+    .. code-block:: X
+
+        actor ShellNesting @static;
+
+        import Testing;
+
+        def implicit_shell_nesting(data: bool)
+        {
+            wait shell                                  // This is the outer shell block.
+            {
+                call_to_inner_shell(data);              // A call to a function that contains its own shell block.
+            };
+        }
+
+        def call_to_inner_shell(data: bool)
+        {
+            wait shell                                  // This is the inner shell block.
+            {
+                Testing.message(f"The inner shell is implicitly called from the outer shell: {data}.");
+            };
+        }
+
+        on create(sender, data: {})
+        {
+            implicit_shell_nesting(true);
+        }
+
+**Console output:**
+
+    .. code-block:: X
+
+        "The inner shell is implicitly called from the outer shell: true."
+
+.. important::
+
+    Placing one shell block inside another shell block explicitly may result in a `Wrong Scope <Compiler_Error_Index_Wrong_Scope>`_
+    compilation error, when `prohibited statement <Language_Shell_Shell_block_statements_restriction>`_ is defined within a shell block;
+    read more in `Shell block restriction <Language_Shell_Non-trivial_cases>`_ section.
+
+.. important::
+    Placing one shell block inside another shell block implicitly may result in `panic <Runtime_Panic>`_,
+    when `prohibited statement <Language_Shell_Shell_block_statements_restriction>`_
+    is defined within a function that is called from the shell block; read more in `Shell block restriction <Language_Shell_Non-trivial_cases>`_ section.
+
+.. _Language_Shell_[[shell]]_function_attribute:
+
+[[shell]] function attribute
+----------------------------
+
+A ``[[shell]]`` attribute can be added to `functions <Language_Function>`_ to ensure they are only executed within a shell block.
+
+If a function with a ``[[shell]]`` attribute is called not from a shell block, compilation results in a `Wrong Scope <Compiler_Error_Index_Wrong_Scope>`_ error.
+
+Using statements that `are prohibited for shell blocks <Language_Shell_Shell_block_statements_restriction>`_
+leads to `Wrong Scope <Compiler_Error_Index_Wrong_Scope>`_ compilation error.
+
+**Examples:**
+
+    .. code-block:: X
+
+        actor ShellAttribute @static;
+
+        import Testing;
+
+        def shell_attributed(data: int) [[shell]]    // Shell attribute is specified for the function.
+        {
+            var password = 1873625473;
+            if (data == password)
+                gain_access(true);
+            else
+                gain_access(false);
+        }
+
+        def test_shell_attributed(data: int)
+        {
+            var result = wait shell: str
+            {
+                shell_attributed(data);             // OK: function 'shell_attributed()' is called from a shell block.
+                yield "Shell block accessed.";
+            };
+
+            shell_attributed(data);                 // Wrong Scope compilation error: function 'shell_attributed()' requires a shell context and is called not from a shell block.
+        }
+
+        on create (sender, data: {})
+        {
+            test_shell_attributed(1873625473);
+
+            Testing.complete();
+        }
+
+.. _Language_Shell_Native_functions_implicit_shell_block:
+
+Native functions — an implicit shell block
+------------------------------------------
+
+Certain native functions can initiate an implicit shell block if no prior shell block was initiated up the `call stack <https://en.wikipedia.org/wiki/Call_stack>`__. Refer to the `Native functions <Language_Function_Native_functions>`_ section to see the list of functions.
+
+Key points regarding this behavior:
+
+- No shell block initiated up the call stack — the system can generate an implicit shell block.
+- A shell block is initiated up the call stack — the system does not generate an additional shell block.
+
+Not all native functions automatically create a shell block when one is missing up the call stack.
+For example, functions such as `_round() <Runtime_Std_round>`_ or `_floor() <Runtime_Std_floor>`_ do not require a shell block.
+
+Native functions with [[shell]] attribute
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The presence of a ``[[shell]]`` attribute in native functions implies that these functions should be executed within a `shell context <Language_Shell>`_.
+Otherwise, compilation results in an `Wrong Scope <Compiler_Error_Index_Wrong_Scope>`_ error.
+
+In the example below, the native function ``multiply_by_2()`` has a ``[[shell]]`` attribute
+and requires a shell context for a successful execution (see `Native functions <Language_Function_Native_functions>`_ for details).
+
+**Example:**
+
+    .. code-block:: X
+
+        actor ShellNativeFunctions @static;
+
+        import Std.Numbers;
+
+        on create(sender, data: {} )
+        {
+            var result_shell_context = wait shell: int
+            {
+                yield multiply_by_2(10);                        // OK. Function 'multiply_by_2()' is called from a shell context.
+            };
+            var result_no_shell_context = multiply_by_2(10);    // Wrong Scope compilation error: function 'multiply_by_2()' is called not from a shell context.
+        }
+
+Functions that don't invoke a shell block within their body need to be labeled with the ``[[shell]]`` attribute to execute a native function with the same ``[[shell]]`` attribute.
+In essence, these functions should run within a shell's active but not yet completed context.
+An attempt to execute a native function marked with the ``[[shell]]`` attribute outside of an active shell context leads to a `Wrong Scope <Compiler_Error_Index_Wrong_Scope>`_ compilation error.
+
+**Example:**
+
+    .. code-block:: X
+
+        actor ShellNativeFunctions @static;
+
+        import Std.Numbers;
+
+        def calculate(data: int): int [[shell]]    // Function 'calculate' has [[shell]] attribute and it able to call 'multiply_by_2()'.
+        {
+            return multiply_by_2(data);            // Native function 'multiply_by_2()' requires shell context.
+        }
+
+        on create(sender, data: {} )
+        {
+            var result_shell_context = wait shell: int      // Shell context is created for 'calculate()' function
+            {                                               // and, consequently, for native function 'multiply_by_2()'.
+                yield calculate(20);                        // OK. Function 'calculate()' is called from shell context.
+            };
+            var result_no_shell_context = calculate(20);    // Wrong Scope compilation error: function 'calculate()' is called not from a shell context.
+        }
