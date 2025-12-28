@@ -97,7 +97,7 @@ Below is the shell block without result type defined within an actor constructor
 
 **Example:**
 
-    .. code-block:: X
+    .. code-block:: с++
 
         actor ShellResult @static;
         import Testing;
