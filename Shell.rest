@@ -21,7 +21,7 @@ The *shell context* acts as a dedicated execution scope (similar to a `call stac
 
   - Ensures that `ACID <https://en.wikipedia.org/wiki/ACID>`__ guarantees are preserved at or above the level provided by the external systems.
 
-Although the role of a shell block is similar to that of `transaction in a database <https://en.wikipedia.org/wiki/Database_transaction>`___,
+Although the role of a shell block is similar to that of `transaction in a database <https://en.wikipedia.org/wiki/Database_transaction>`_,
 the shell block should not be mistaken for a transaction. Read more on `shell block vs transactions <Language_Shell_execution_Shell_block_vs_transactions>`_
 and `ACID <Language_Shell_execution_ACID>`_.
 
