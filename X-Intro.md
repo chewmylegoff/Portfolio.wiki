@@ -22,4 +22,4 @@ X allows to implement distributed execution of applications. Applications can ru
 
 By incrementing the amount of nodes or by modifying existing node configurations, one may scale the overall application performance transparently to the user code.
 
-This documentation provides a comprehensive reference for RPL, its runtime environment, and code generation. Reading the X reference assumes that the reader has a basic understanding of the main X concepts.
+This documentation provides a comprehensive reference for X, its runtime environment, and code generation. Reading the X reference assumes that the reader has a basic understanding of the main X concepts.
