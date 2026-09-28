@@ -4,7 +4,7 @@ The X is a programming language, specifically designed for developing applicatio
 
 ## X & multitasking
 
-X [actors](https://github.com/chewmylegoff/Portfolio/wiki/Modules/Actor/Language_Actor.html#language-actor) act as subjects responsible for computation of tasks in a cooperative multitasking mode (see [green threads](https://en.wikipedia.org/wiki/Green_thread)).
+X actors act as subjects responsible for computation of tasks in a cooperative multitasking mode (see [green threads](https://en.wikipedia.org/wiki/Green_thread)).
 
 ## X & reactive programming
 
