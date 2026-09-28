@@ -8,7 +8,7 @@ X [actors](https://github.com/chewmylegoff/Portfolio/wiki/Modules/Actor/Language
 
 ## X & reactive programming
 
-X allows you to implement reactive programming. Actors are reactive by default: no event, no execution — no load on CPU. Once actor execution is triggered by incoming [text](https://en.wikipedia.org/wiki/Message#In_computer_science), the actor can execute long-running tasks, while, at the same time, being responsive to other events. This allows for effective utilization of multi-CPU architectures, resulting in high performance and efficiency.
+X allows you to implement reactive programming. Actors are reactive by default: no event, no execution — no load on CPU. Once actor execution is triggered by incoming [message](https://en.wikipedia.org/wiki/Message#In_computer_science), the actor starts execution of long-running tasks, while, at the same time, being responsive to other events. This enables effective use of multi-CPU architectures, resulting in high performance and efficiency.
 
 ## X & reliability
 
